@@ -1,7 +1,41 @@
+# Python / FastAPI local lab
 __pycache__/
 *.py[cod]
+*$py.class
 .venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+
+# Environment & Secrets (never commit credentials or keys)
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*service-account*.json
+credentials.json
+
+# Vercel & Node (if using Vercel CLI locally)
 .vercel/
+node_modules/
+npm-debug.log*
+
+# Local Kubernetes / Docker artifacts
+kubeconfig
+*.kubeconfig
+*.tar
+
+# OS & Editors
 .DS_Store
 Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.log
+
+# Archive / build bundles
+*.zip
