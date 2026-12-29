@@ -1,0 +1,13 @@
+{
+  "project": "k8s-gcp-explorer",
+  "version": "2.0.0",
+  "skillsDir": ".agy/skills",
+  "hooks": {
+    "postEdit": [
+      {
+        "name": "validate-zero-deps-and-certs",
+        "command": "pwsh -NoProfile -ExecutionPolicy Bypass -File .agy/hooks/post-edit-validate.ps1"
+      }
+    ]
+  }
+}

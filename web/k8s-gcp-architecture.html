@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>K8s ↔ GCP Enterprise Architecture Explorer</title>
+<style>
+  :root {
+    /* Google Cloud Console light theme palette */
+    --bg: #f8f9fa;
+    --surface: #ffffff;
+    --surface-hover: #f1f3f4;
+    --header-bg: #ffffff;
+    --border: #dadce0;
+    --border-strong: #c4c7c5;
+    --text: #202124;
+    --text-secondary: #5f6368;
+    --gcp-blue: #1a73e8;
+    --gcp-blue-dark: #1557b0;
+    --gcp-blue-soft: #e8f0fe;
+    --gcp-green: #1e8e3e;
+    --gcp-green-soft: #e6f4ea;
+    --gcp-yellow: #f9ab00;
+    --gcp-yellow-soft: #fef7e0;
+    --gcp-red: #d93025;
+    --gcp-red-soft: #fce8e6;
+    --k8s-indigo: #3949ab;
+    --k8s-indigo-soft: #e8eaf6;
+    --code-bg: #1e293b;
+    --code-text: #f1f5f9;
+    --shadow-sm: 0 1px 2px 0 rgba(60,64,67,.12), 0 1px 3px 1px rgba(60,64,67,.06);
+    --shadow-md: 0 2px 6px 2px rgba(60,64,67,.10);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Google Sans", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  /* Top App Bar (GCP Console style) */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--header-bg);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-shadow: var(--shadow-sm);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: var(--gcp-blue-soft);
+    display: grid;
+    place-items: center;
+    color: var(--gcp-blue);
+    font-weight: 700;
+    font-size: 13px;
+    flex-shrink: 0;
+    border: 1px solid #d2e3fc;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .brand-sub {
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: none;
+  }
+  @media (min-width: 820px) { .brand-sub { display: inline; } }
+
+  .mode-group {
+    display: inline-flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  button {
+    font-family: inherit;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background .12s, border-color .12s, color .12s;
+  }
+  button:hover { background: var(--surface-hover); }
+  .mode-group button {
+    border: none;
+    background: transparent;
+    padding: 5px 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .mode-group button.active {
+    background: var(--surface);
+    color: var(--gcp-blue);
+    box-shadow: 0 1px 2px rgba(60,64,67,.18);
+  }
+
+  /* Sub-navigation tabs */
+  nav.tabs {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  nav.tabs button {
+    border: none;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    padding: 12px 14px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  nav.tabs button:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+  nav.tabs button.active {
+    color: var(--gcp-blue);
+    border-bottom-color: var(--gcp-blue);
+    background: transparent;
+  }
+
+  /* Layout */
+  .container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+  .explorer-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .explorer-grid { grid-template-columns: 1fr; }
+  }
+
+  /* Toolbar */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pill-group button {
+    border-radius: 16px;
+    padding: 5px 12px;
+    font-size: 12px;
+    background: var(--surface);
+    color: var(--text-secondary);
+  }
+  .pill-group button.active {
+    background: var(--gcp-blue-soft);
+    color: var(--gcp-blue-dark);
+    border-color: #d2e3fc;
+  }
+  .btn-primary {
+    background: var(--gcp-blue);
+    color: #fff;
+    border-color: var(--gcp-blue);
+  }
+  .btn-primary:hover { background: var(--gcp-blue-dark); border-color: var(--gcp-blue-dark); }
+
+  /* Architecture Node Cards */
+  .node-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 12px;
+  }
+  .node {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: border-color .15s, box-shadow .15s, transform .12s;
+    position: relative;
+  }
+  .node:hover {
+    border-color: #a8c7fa;
+    box-shadow: var(--shadow-md);
+  }
+  .node.selected {
+    border-color: var(--gcp-blue);
+    box-shadow: 0 0 0 2px rgba(26,115,232,.18);
+  }
+  .node.flow-active {
+    border-color: var(--gcp-green);
+    box-shadow: 0 0 0 3px rgba(30,142,62,.22);
+    transform: translateY(-1px);
+  }
+  .node-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .layer-tag {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--text-secondary);
+  }
+  .scope-pill {
+    font-size: 10px;
+    font-weight: 500;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+  }
+  .label-row {
+    font-size: 13px;
+    font-weight: 500;
+    margin: 4px 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .dot-k8s {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--k8s-indigo);
+    margin-top: 6px;
+    flex-shrink: 0;
+  }
+  .dot-gcp {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--gcp-blue);
+    margin-top: 6px;
+    flex-shrink: 0;
+  }
+  .k8s-text { color: var(--k8s-indigo); }
+  .gcp-text { color: var(--gcp-blue-dark); }
+
+  /* Request Flow Banner */
+  .flow-banner {
+    background: var(--gcp-green-soft);
+    border: 1px solid #ceead6;
+    color: #137333;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+
+  /* Inspector Panel */
+  .inspector {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px;
+    box-shadow: var(--shadow-sm);
+    position: sticky;
+    top: 76px;
+  }
+  .inspector h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .mapping-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+    font-size: 12px;
+  }
+  .chip {
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 500;
+    font-size: 11px;
+  }
+  .chip-k8s { background: var(--k8s-indigo-soft); color: var(--k8s-indigo); }
+  .chip-gcp { background: var(--gcp-blue-soft); color: var(--gcp-blue-dark); }
+  .chip-scope { background: var(--bg); color: var(--text-secondary); border: 1px solid var(--border); }
+  .section-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--gcp-blue);
+    margin: 14px 0 4px;
+  }
+  .inspector p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text);
+  }
+  .code-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 14px;
+    margin-bottom: 6px;
+  }
+  .code-header span {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--text-secondary);
+  }
+  pre {
+    margin: 0;
+    background: var(--code-bg);
+    color: var(--code-text);
+    border-radius: 6px;
+    padding: 12px;
+    overflow-x: auto;
+    font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  /* Matrix Table */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  input[type="search"] {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 7px 10px;
+    font-size: 13px;
+    width: 260px;
+    max-width: 100%;
+    color: var(--text);
+    background: var(--bg);
+  }
+  input[type="search"]:focus {
+    outline: none;
+    border-color: var(--gcp-blue);
+    background: var(--surface);
+  }
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    background: var(--bg);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--gcp-blue-soft); }
+
+  /* Lab View */
+  .lab-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+  }
+  .lab-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    box-shadow: var(--shadow-sm);
+  }
+  .lab-card h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .lab-card p {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .hidden { display: none !important; }
+  .hint {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-mark">G</div>
+    <div>
+      <h1>K8s ↔ GCP Architecture Explorer</h1>
+      <span class="brand-sub">Employee Management Service · Professional Cloud Architect Reference</span>
+    </div>
+  </div>
+  <div class="mode-group" id="modeControls" aria-label="Display mode">
+    <button data-mode="dual" class="active">Dual K8s ↔ GCP</button>
+    <button data-mode="k8s">K8s Native</button>
+    <button data-mode="gcp">GCP (GKE)</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabControls" aria-label="Main views">
+  <button data-tab="diagram" class="active">Architecture Diagram</button>
+  <button data-tab="matrix">Mapping Matrix</button>
+  <button data-tab="lab">Win11 Practice Lab</button>
+</nav>
+
+<main class="container">
+  <!-- Diagram View -->
+  <section id="view-diagram">
+    <div class="toolbar">
+      <div class="pill-group" id="layerControls">
+        <button data-layer="all" class="active">All Layers</button>
+        <button data-layer="edge">Edge &amp; Security</button>
+        <button data-layer="compute">Compute &amp; Mesh</button>
+        <button data-layer="data">Data &amp; Messaging</button>
+        <button data-layer="ops">Identity, Certs &amp; Ops</button>
+      </div>
+      <button class="btn-primary" id="flowBtn" data-action="toggle-flow">▶ Animate Request Flow</button>
+    </div>
+
+    <div id="flowBanner" class="flow-banner hidden">
+      <span id="flowText">Tracing HTTPS request...</span>
+      <button data-action="stop-flow" style="padding:3px 8px;font-size:12px;">Stop</button>
+    </div>
+
+    <div class="explorer-grid">
+      <div>
+        <div class="node-grid" id="nodeGrid"></div>
+        <div class="hint">Click any component card to inspect its bidirectional K8s ↔ GCP mapping, PCA exam notes, and config snippet.</div>
+      </div>
+
+      <aside class="inspector" id="inspector">
+        <h2 id="inspTitle">Select a component</h2>
+        <div class="mapping-strip" id="inspBadges"></div>
+        <div class="section-label">What It Is</div>
+        <p id="inspWhat"></p>
+        <div class="section-label">Why Used (Employee Management Service)</div>
+        <p id="inspWhy"></p>
+        <div class="section-label">PCA Exam &amp; Zero-Trust Notes</div>
+        <p id="inspPca"></p>
+        <div class="code-header">
+          <span>Manifest / CLI Snippet</span>
+          <button data-copy="inspCode" style="padding:3px 10px;font-size:11px;">Copy</button>
+        </div>
+        <pre id="inspCode"></pre>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Matrix View -->
+  <section id="view-matrix" class="hidden">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <strong style="font-size:14px;">K8s → GCP Enterprise Mapping Matrix</strong>
+          <div style="font-size:12px;color:var(--text-secondary);">Click any row to open it in the Architecture Diagram inspector.</div>
+        </div>
+        <input type="search" id="matrixSearch" placeholder="Filter by service, layer, or scope...">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Layer</th>
+              <th>Kubernetes Native</th>
+              <th>GCP Enterprise Service</th>
+              <th>Scope</th>
+              <th>Key Responsibility</th>
+            </tr>
+          </thead>
+          <tbody id="matrixBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Lab View -->
+  <section id="view-lab" class="hidden">
+    <div class="lab-grid">
+      <div class="lab-card">
+        <h3>1. Bootstrap &amp; Check Local Tools</h3>
+        <p>Run on Windows 11 (16 GB RAM, Docker Desktop / WSL2 / Minikube).</p>
+        <div class="code-header">
+          <span>PowerShell</span>
+          <button data-copy="labStep1" style="padding:3px 8px;font-size:11px;">Copy</button>
+        </div>
+        <pre id="labStep1"></pre>
+      </div>
+      <div class="lab-card">
+        <h3>2. Build &amp; Deploy Employee API</h3>
+        <p>Builds the non-root FastAPI image locally and deploys manifests <code>00</code>–<code>04</code>.</p>
+        <div class="code-header">
+          <span>PowerShell</span>
+          <button data-copy="labStep2" style="padding:3px 8px;font-size:11px;">Copy</button>
+        </div>
+        <pre id="labStep2"></pre>
+      </div>
+      <div class="lab-card">
+        <h3>3. Verify Endpoints &amp; Probes</h3>
+        <p>Port-forward the ClusterIP Service and test CRUD + health endpoints.</p>
+        <div class="code-header">
+          <span>PowerShell</span>
+          <button data-copy="labStep3" style="padding:3px 8px;font-size:11px;">Copy</button>
+        </div>
+        <pre id="labStep3"></pre>
+      </div>
+      <div class="lab-card">
+        <h3>4. Deploy This SPA on Vercel</h3>
+        <p>Already configured with <code>vercel.json</code> at the project root for zero-build static hosting.</p>
+        <div class="code-header">
+          <span>PowerShell</span>
+          <button data-copy="labStep4" style="padding:3px 8px;font-size:11px;">Copy</button>
+        </div>
+        <pre id="labStep4"></pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function() {
+  const NODES = [
+    {
+      id: "waf",
+      layer: "edge",
+      scope: "Global",
+      k8sLabel: "ModSecurity / WAF Ingress Filter",
+      gcpLabel: "Cloud Armor + Global External ALB",
+      summary: "Edge WAF, DDoS protection, and TLS 1.3 termination",
+      what: "Layer 7 Web Application Firewall paired with a global anycast external Application Load Balancer.",
+      why: "Blocks OWASP Top 10 exploits, SQLi, XSS, and volumetric DDoS before traffic reaches the Employee API.",
+      pca: "Global scope. Enforce Google-Managed Trusted CA certificates for dev, int, pre, and prod (self-signed is for local dev only). Pair with IAP for HR Manager SSO.",
+      snippet: [
+        "gcloud compute security-policies create emp-waf-policy",
+        "gcloud compute security-policies rules create 1000 \",
+        "  --security-policy=emp-waf-policy \",
+        "  --expression="evaluatePreconfiguredExpr('sqli-v33-stable')" \",
+        "  --action=deny-403"
+      ]
+    },
+    {
+      id: "gateway",
+      layer: "edge",
+      scope: "Global / Regional",
+      k8sLabel: "Gateway API / Ingress + cert-manager",
+      gcpLabel: "GKE Gateway + Certificate Manager",
+      summary: "Role-oriented HTTP routing and managed TLS certs",
+      what: "Standardized Kubernetes Gateway API backed by Google-managed load balancers and automated certificate renewal.",
+      why: "Separates cluster-operator Gateway config from app-team HTTPRoute definitions for the Employee Management Service.",
+      pca: "Use Certificate Map with DNS authorization for non-local environments. Supports multi-region failover and canary traffic splitting.",
+      snippet: [
+        "apiVersion: gateway.networking.k8s.io/v1",
+        "kind: Gateway",
+        "metadata:",
+        "  name: employee-gw",
+        "  namespace: employee-mgmt",
+        "spec:",
+        "  gatewayClassName: gke-l7-global-external-managed"
+      ]
+    },
+    {
+      id: "iap",
+      layer: "edge",
+      scope: "Global / Regional",
+      k8sLabel: "OAuth2 Proxy Sidecar / Ingress Auth",
+      gcpLabel: "Identity-Aware Proxy (IAP)",
+      summary: "Zero-Trust user authentication and context-aware access",
+      what: "Verifies user identity and device context via Google Cloud IAM and Access Context Manager before forwarding requests.",
+      why: "Restricts internal HR endpoints (salary updates, employee records) without maintaining a VPN.",
+      pca: "Classic PCA Zero-Trust pattern: BeyondCorp model combining IAP + Cloud Armor + VPC Service Controls.",
+      snippet: [
+        "apiVersion: networking.gke.io/v1",
+        "kind: GCPBackendPolicy",
+        "metadata:",
+        "  name: emp-iap-policy",
+        "spec:",
+        "  default:",
+        "    iap:",
+        "      enabled: true"
+      ]
+    },
+    {
+      id: "api",
+      layer: "compute",
+      scope: "Regional",
+      k8sLabel: "Deployment + HPA (FastAPI / Java)",
+      gcpLabel: "GKE Autopilot / Regional Standard",
+      summary: "Stateless Employee API pods with multi-zone HA",
+      what: "Containerized Employee Management Service running on Private GKE nodes with horizontal pod autoscaling.",
+      why: "Provides rolling zero-downtime updates and automatic failover across 3 zones inside a region.",
+      pca: "Regional cluster gives control-plane HA. Enforce non-root securityContext, readOnlyRootFilesystem, and resource requests/limits.",
+      snippet: [
+        "apiVersion: apps/v1",
+        "kind: Deployment",
+        "metadata:",
+        "  name: employee-api",
+        "  namespace: employee-mgmt",
+        "spec:",
+        "  replicas: 2"
+      ]
+    },
+    {
+      id: "mesh",
+      layer: "compute",
+      scope: "Regional",
+      k8sLabel: "Istio mTLS + NetworkPolicy",
+      gcpLabel: "Cloud Service Mesh (Managed Istio)",
+      summary: "Zero-Trust east-west mTLS and traffic policy",
+      what: "Managed service mesh delivering mutual TLS (mTLS), authorization policies, retries, and circuit breaking.",
+      why: "Encrypts and authenticates pod-to-pod calls between Employee API, Payroll, and Notification services.",
+      pca: "Set PeerAuthentication to STRICT and pair with Kubernetes default-deny NetworkPolicy.",
+      snippet: [
+        "apiVersion: security.istio.io/v1",
+        "kind: PeerAuthentication",
+        "metadata:",
+        "  name: default",
+        "spec:",
+        "  mtls:",
+        "    mode: STRICT"
+      ]
+    },
+    {
+      id: "cache",
+      layer: "data",
+      scope: "Regional",
+      k8sLabel: "Redis StatefulSet / Pod",
+      gcpLabel: "Memorystore for Redis (HA)",
+      summary: "Low-latency session and employee directory caching",
+      what: "Fully managed in-memory Redis cluster with automatic replication and failover.",
+      why: "Reduces read load on Cloud SQL for frequent department lookups and org-chart queries.",
+      pca: "Choose Standard Tier (multi-zone HA) for production; enable in-transit encryption and AUTH.",
+      snippet: [
+        "gcloud redis instances create emp-cache \",
+        "  --size=1 \",
+        "  --region=asia-south1 \",
+        "  --tier=standard \",
+        "  --transit-encryption-mode=SERVER_AUTHENTICATION"
+      ]
+    },
+    {
+      id: "db",
+      layer: "data",
+      scope: "Regional / Multi-regional",
+      k8sLabel: "PostgreSQL StatefulSet + PVC",
+      gcpLabel: "Cloud SQL / Spanner (via PSC)",
+      summary: "Managed relational store for employee records",
+      what: "Managed PostgreSQL (or globally distributed Spanner) connected privately via Private Service Connect (PSC).",
+      why: "Eliminates manual patching, backup scripts, and failover ops for critical HR system-of-record data.",
+      pca: "Disable public IP. Encrypt at rest with Cloud KMS CMEK (AES-256) and protect exfiltration with VPC Service Controls.",
+      snippet: [
+        "gcloud sql instances create employee-db \",
+        "  --database-version=POSTGRES_16 \",
+        "  --region=asia-south1 \",
+        "  --availability-type=REGIONAL \",
+        "  --no-assign-ip"
+      ]
+    },
+    {
+      id: "events",
+      layer: "data",
+      scope: "Global",
+      k8sLabel: "Apache Kafka / Strimzi Operator",
+      gcpLabel: "Cloud Pub/Sub",
+      summary: "Async event bus for onboarding and audit logs",
+      what: "Serverless global messaging service supporting push/pull subscriptions and dead-letter topics.",
+      why: "Decouples EmployeeCreated / Updated events from downstream email, IAM provisioning, and audit consumers.",
+      pca: "Global endpoint with regional message storage policy. Configure dead-letter topics and ack deadlines.",
+      snippet: [
+        "gcloud pubsub topics create employee-events",
+        "gcloud pubsub subscriptions create employee-audit-sub \",
+        "  --topic=employee-events \",
+        "  --ack-deadline=30"
+      ]
+    },
+    {
+      id: "identity",
+      layer: "ops",
+      scope: "Global",
+      k8sLabel: "K8s ServiceAccount + RBAC",
+      gcpLabel: "Workload Identity Federation for GKE",
+      summary: "Keyless pod-to-GCP IAM authentication",
+      what: "Maps Kubernetes ServiceAccounts directly to GCP IAM Service Accounts using short-lived OIDC tokens.",
+      why: "Removes the need to mount or rotate static JSON service account keys inside Employee API pods.",
+      pca: "Core PCA security rule: avoid downloaded service account keys for workloads running on GKE.",
+      snippet: [
+        "kubectl annotate serviceaccount employee-sa \",
+        "  --namespace employee-mgmt \",
+        "  iam.gke.io/gcp-service-account=emp-api@PROJECT_ID.iam.gserviceaccount.com"
+      ]
+    },
+    {
+      id: "secrets",
+      layer: "ops",
+      scope: "Regional / Global",
+      k8sLabel: "K8s Secrets + External Secrets",
+      gcpLabel: "Secret Manager + Cloud KMS (CMEK)",
+      summary: "Versioned secrets and customer-managed keys",
+      what: "Centralized secret storage with IAM audit logging, automatic rotation, and CMEK encryption.",
+      why: "Prevents credentials from living as plain base64 strings inside etcd or Git repositories.",
+      pca: "Enable Data Access audit logs and grant least-privilege secretAccessor per microservice.",
+      snippet: [
+        "gcloud secrets create emp-db-password --replication-policy=automatic",
+        "gcloud kms keyrings create emp-keyring --location=asia-south1"
+      ]
+    },
+    {
+      id: "obs",
+      layer: "ops",
+      scope: "Global / Regional",
+      k8sLabel: "Prometheus + Grafana + Fluent Bit",
+      gcpLabel: "Cloud Logging, Monitoring & Trace",
+      summary: "Structured logs, SLO dashboards, and tracing",
+      what: "Integrated Google Cloud Observability suite collecting GKE metrics, container stdout logs, and OpenTelemetry traces.",
+      why: "Gives SREs end-to-end latency visibility from Cloud Armor down to Cloud SQL queries.",
+      pca: "Export audit logs to BigQuery or locked Cloud Storage buckets (Bucket Lock) for compliance retention.",
+      snippet: [
+        "gcloud logging sinks create emp-audit-sink \",
+        "  bigquery.googleapis.com/projects/PROJECT_ID/datasets/hr_audit \",
+        "  --log-filter='resource.type="k8s_container"'"
+      ]
+    }
+  ];
+
+  const FLOW_SEQUENCE = [
+    { id: "waf", note: "1/6 — HR Manager request hits Cloud Armor WAF & Global ALB (TLS 1.3)." },
+    { id: "iap", note: "2/6 — Identity-Aware Proxy verifies SSO identity & device posture." },
+    { id: "gateway", note: "3/6 — GKE Gateway routes /employees via Trusted CA cert." },
+    { id: "mesh", note: "4/6 — Cloud Service Mesh enforces STRICT mTLS & NetworkPolicy." },
+    { id: "api", note: "5/6 — Employee API pod processes request on Private GKE node." },
+    { id: "db", note: "6/6 — Reads/writes Cloud SQL over Private Service Connect & emits audit event." }
+  ];
+
+  let mode = "dual";
+  let activeLayer = "all";
+  let selectedId = NODES[0].id;
+  let flowTimer = null;
+  let flowIdx = 0;
+
+  const nodeGrid = document.getElementById("nodeGrid");
+  const matrixBody = document.getElementById("matrixBody");
+  const matrixSearch = document.getElementById("matrixSearch");
+  const flowBanner = document.getElementById("flowBanner");
+  const flowText = document.getElementById("flowText");
+  const flowBtn = document.getElementById("flowBtn");
+
+  function renderGrid() {
+    nodeGrid.innerHTML = "";
+    const activeFlowNode = flowTimer ? FLOW_SEQUENCE[flowIdx].id : null;
+    const filtered = activeLayer === "all" ? NODES : NODES.filter(n => n.layer === activeLayer);
+
+    filtered.forEach(n => {
+      const card = document.createElement("div");
+      let cls = "node";
+      if (n.id === selectedId) cls += " selected";
+      if (n.id === activeFlowNode) cls += " flow-active";
+      card.className = cls;
+      card.setAttribute("data-id", n.id);
+
+      const top = document.createElement("div");
+      top.className = "node-top";
+      const tag = document.createElement("span");
+      tag.className = "layer-tag";
+      tag.textContent = n.layer;
+      const scope = document.createElement("span");
+      scope.className = "scope-pill";
+      scope.textContent = n.scope;
+      top.appendChild(tag);
+      top.appendChild(scope);
+      card.appendChild(top);
+
+      if (mode === "dual" || mode === "k8s") {
+        const kRow = document.createElement("div");
+        kRow.className = "label-row";
+        const kDot = document.createElement("span");
+        kDot.className = "dot-k8s";
+        const kTxt = document.createElement("span");
+        kTxt.className = "k8s-text";
+        kTxt.textContent = n.k8sLabel;
+        kRow.appendChild(kDot);
+        kRow.appendChild(kTxt);
+        card.appendChild(kRow);
+      }
+
+      if (mode === "dual" || mode === "gcp") {
+        const gRow = document.createElement("div");
+        gRow.className = "label-row";
+        const gDot = document.createElement("span");
+        gDot.className = "dot-gcp";
+        const gTxt = document.createElement("span");
+        gTxt.className = "gcp-text";
+        gTxt.textContent = n.gcpLabel;
+        gRow.appendChild(gDot);
+        gRow.appendChild(gTxt);
+        card.appendChild(gRow);
+      }
+
+      nodeGrid.appendChild(card);
+    });
+  }
+
+  function renderInspector() {
+    const n = NODES.find(x => x.id === selectedId) || NODES[0];
+    document.getElementById("inspTitle").textContent = n.gcpLabel;
+    const badges = document.getElementById("inspBadges");
+    badges.innerHTML = "";
+
+    const c1 = document.createElement("span");
+    c1.className = "chip chip-k8s";
+    c1.textContent = "K8s: " + n.k8sLabel;
+    const c2 = document.createElement("span");
+    c2.className = "chip chip-gcp";
+    c2.textContent = "GCP: " + n.gcpLabel;
+    const c3 = document.createElement("span");
+    c3.className = "chip chip-scope";
+    c3.textContent = n.scope;
+    badges.appendChild(c1);
+    badges.appendChild(c2);
+    badges.appendChild(c3);
+
+    document.getElementById("inspWhat").textContent = n.what;
+    document.getElementById("inspWhy").textContent = n.why;
+    document.getElementById("inspPca").textContent = n.pca;
+    document.getElementById("inspCode").textContent = n.snippet.join("\n");
+  }
+
+  function renderMatrix(query) {
+    const q = (query || "").trim().toLowerCase();
+    matrixBody.innerHTML = "";
+    NODES.filter(n => {
+      if (!q) return true;
+      return (n.layer + " " + n.k8sLabel + " " + n.gcpLabel + " " + n.scope + " " + n.summary).toLowerCase().includes(q);
+    }).forEach(n => {
+      const tr = document.createElement("tr");
+      tr.setAttribute("data-jump", n.id);
+      [n.layer.toUpperCase(), n.k8sLabel, n.gcpLabel, n.scope, n.summary].forEach(val => {
+        const td = document.createElement("td");
+        td.textContent = val;
+        tr.appendChild(td);
+      });
+      matrixBody.appendChild(tr);
+    });
+  }
+
+  function stopFlow() {
+    if (flowTimer) {
+      clearInterval(flowTimer);
+      flowTimer = null;
+    }
+    flowBanner.classList.add("hidden");
+    flowBtn.textContent = "▶ Animate Request Flow";
+    renderGrid();
+  }
+
+  function startFlow() {
+    activeLayer = "all";
+    document.querySelectorAll("[data-layer]").forEach(b => {
+      b.classList.toggle("active", b.getAttribute("data-layer") === "all");
+    });
+    flowIdx = 0;
+    const step = () => {
+      const cur = FLOW_SEQUENCE[flowIdx];
+      selectedId = cur.id;
+      flowText.textContent = cur.note;
+      renderGrid();
+      renderInspector();
+      flowIdx = (flowIdx + 1) % FLOW_SEQUENCE.length;
+    };
+    flowBanner.classList.remove("hidden");
+    flowBtn.textContent = "⏸ Pause Request Flow";
+    step();
+    flowTimer = setInterval(step, 2400);
+  }
+
+  function switchTab(t) {
+    document.querySelectorAll("[data-tab]").forEach(b => {
+      b.classList.toggle("active", b.getAttribute("data-tab") === t);
+    });
+    ["diagram", "matrix", "lab"].forEach(v => {
+      document.getElementById("view-" + v).classList.toggle("hidden", v !== t);
+    });
+  }
+
+  // Populate Lab snippets safely
+  document.getElementById("labStep1").textContent = [
+    "pwsh -File scripts/bootstrap-win11.ps1"
+  ].join("\n");
+  document.getElementById("labStep2").textContent = [
+    "pwsh -File scripts/deploy-local.ps1"
+  ].join("\n");
+  document.getElementById("labStep3").textContent = [
+    "kubectl -n employee-mgmt port-forward svc/employee-api-svc 8080:80",
+    "Invoke-RestMethod http://localhost:8080/healthz",
+    "Invoke-RestMethod http://localhost:8080/employees"
+  ].join("\n");
+  document.getElementById("labStep4").textContent = [
+    "npm i -g vercel",
+    "vercel --prod"
+  ].join("\n");
+
+  matrixSearch.addEventListener("input", function() {
+    renderMatrix(this.value);
+  });
+
+  document.addEventListener("click", function(e) {
+    const modeBtn = e.target.closest("[data-mode]");
+    if (modeBtn) {
+      mode = modeBtn.getAttribute("data-mode");
+      document.querySelectorAll("[data-mode]").forEach(b => b.classList.remove("active"));
+      modeBtn.classList.add("active");
+      renderGrid();
+      return;
+    }
+    const tabBtn = e.target.closest("[data-tab]");
+    if (tabBtn) {
+      switchTab(tabBtn.getAttribute("data-tab"));
+      return;
+    }
+    const layerBtn = e.target.closest("[data-layer]");
+    if (layerBtn) {
+      activeLayer = layerBtn.getAttribute("data-layer");
+      document.querySelectorAll("[data-layer]").forEach(b => b.classList.remove("active"));
+      layerBtn.classList.add("active");
+      renderGrid();
+      return;
+    }
+    const nodeCard = e.target.closest("[data-id]");
+    if (nodeCard) {
+      selectedId = nodeCard.getAttribute("data-id");
+      renderGrid();
+      renderInspector();
+      return;
+    }
+    const jumpRow = e.target.closest("[data-jump]");
+    if (jumpRow) {
+      selectedId = jumpRow.getAttribute("data-jump");
+      switchTab("diagram");
+      renderGrid();
+      renderInspector();
+      return;
+    }
+    const actionBtn = e.target.closest("[data-action]");
+    if (actionBtn) {
+      const act = actionBtn.getAttribute("data-action");
+      if (act === "toggle-flow") {
+        flowTimer ? stopFlow() : startFlow();
+      } else if (act === "stop-flow") {
+        stopFlow();
+      }
+      return;
+    }
+    const copyBtn = e.target.closest("[data-copy]");
+    if (copyBtn) {
+      const target = document.getElementById(copyBtn.getAttribute("data-copy"));
+      if (!target) return;
+      const ta = document.createElement("textarea");
+      ta.value = target.textContent;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      const orig = copyBtn.textContent;
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => copyBtn.textContent = orig, 1200);
+    }
+  });
+
+  renderGrid();
+  renderInspector();
+  renderMatrix("");
+})();
+</script>
+</body>
+</html>
